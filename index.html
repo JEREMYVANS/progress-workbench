@@ -70,6 +70,10 @@
   .nav-btn:hover{color:var(--text)}
   .nav-btn.primary{background:var(--bg2);color:var(--text);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.10), 0 0 0 0.5px var(--line)}
   html[data-theme="dark"] .nav-btn.primary{background:#3a3a3c;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+  .nav-caret{opacity:.65;transition:transform .15s;flex:none}
+  .nav-btn[aria-expanded="true"] .nav-caret{transform:rotate(180deg)}
+  .nav-combo-menu{position:fixed;z-index:200;min-width:148px;padding:6px;border:0.5px solid var(--line-strong);border-radius:14px;background:var(--panel);-webkit-backdrop-filter:saturate(180%) blur(24px);backdrop-filter:saturate(180%) blur(24px);box-shadow:var(--shadow-strong);display:flex;flex-direction:column;gap:2px}
+  .nav-combo-menu[hidden]{display:none}
 
   .topbar-right{display:flex;align-items:center;gap:8px;justify-self:end;flex:none}
   .icon-btn{width:30px;height:30px;padding:0;border:0.5px solid var(--line);border-radius:999px;background:var(--panel);color:var(--muted);cursor:pointer;display:grid;place-items:center;font-size:14px;transition:background .15s,border-color .15s,color .15s}
@@ -684,9 +688,13 @@
     <nav class="nav-bar" id="navBar" aria-label="主视图">
       <button type="button" class="nav-btn primary" data-view-key="todo">今日待办</button>
       <button type="button" class="nav-btn" data-view-key="today">任务看板</button>
-      <button type="button" class="nav-btn" data-view-key="gantt">项目甘特图</button>
+      <button type="button" class="nav-btn" id="ganttCalBtn" aria-haspopup="true" aria-expanded="false"><span id="ganttCalLabel">项目甘特图</span><svg class="nav-caret" viewBox="0 0 12 12" width="10" height="10" aria-hidden="true"><path d="M3 4.5L6 7.5L9 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="nav-btn" data-view-key="overview">项目总览</button>
     </nav>
+    <div class="nav-combo-menu" id="ganttCalMenu" hidden="">
+      <button type="button" class="backup-item" data-combo-view="gantt"><span>项目甘特图</span></button>
+      <button type="button" class="backup-item" data-combo-view="completed"><span>已完成日历</span></button>
+    </div>
 
     <div class="topbar-right">
       <button type="button" class="btn small primary" id="topCreateBtn">＋ 新建项目</button>
@@ -697,7 +705,6 @@
       <div class="backup-wrap">
         <button class="icon-btn" id="backupBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="更多视图与工具" title="更多视图与工具">⋯</button>
         <div class="backup-menu" id="backupMenu" hidden="">
-          <button type="button" class="backup-item" data-menu-view="completed"><span>已完成日历</span></button>
           <button type="button" class="backup-item" data-menu-view="projects"><span>全部项目</span><span class="menu-count" id="menuCountTotal">0</span></button>
           <button type="button" class="backup-item" data-menu-view="archived"><span>已归档</span><span class="menu-count" id="menuCountArchived">0</span></button>
           <div class="menu-sep"></div>
@@ -1776,20 +1783,22 @@
   /* ---------- 渲染 ---------- */
   function render(){ renderNav(); renderTimeline(); renderRows(); renderTodayBoard(); renderCompletedCalendar(); renderDate(); renderScaleTabs(); if(viewMode==='overview') renderOverview(); if(viewMode==='todo') renderTodo(); }
 
+  let lastTimelineView = 'gantt';
+  function syncNavUI(){
+    if(viewMode === 'gantt' || viewMode === 'completed') lastTimelineView = viewMode;
+    els.navBar.querySelectorAll('.nav-btn[data-view-key]').forEach(btn=>{ btn.classList.toggle('primary', btn.dataset.viewKey===viewMode); });
+    const gcBtn = $('ganttCalBtn'), gcLbl = $('ganttCalLabel');
+    if(gcBtn) gcBtn.classList.toggle('primary', viewMode==='gantt' || viewMode==='completed');
+    if(gcLbl) gcLbl.textContent = lastTimelineView === 'completed' ? '已完成日历' : '项目甘特图';
+    document.querySelectorAll('[data-combo-view]').forEach(b=>b.classList.toggle('active', b.dataset.comboView===lastTimelineView));
+    document.querySelectorAll('[data-menu-view]').forEach(b=>b.classList.toggle('active', b.dataset.menuView===viewMode));
+  }
   function renderNav(){
     const total = data.projects.length;
     const archived = data.projects.filter(isArchived).length;
-    const buttons = [
-      { key:'todo',      label:'今日待办',   primary:viewMode==='todo' },
-      { key:'today',     label:'任务看板',   primary:viewMode==='today' },
-      { key:'gantt',     label:'项目甘特图', primary:viewMode==='gantt' },
-      { key:'overview',  label:'项目总览',   primary:viewMode==='overview' },
-    ];
-    els.navBar.innerHTML = buttons.map(b=>`<button type="button" class="nav-btn${b.primary?' primary':''}" data-view-key="${b.key}">${escapeHTML(b.label)}</button>`).join('');
-    els.navBar.querySelectorAll('.nav-btn').forEach(btn=>btn.addEventListener('click', ()=>setViewMode(btn.dataset.viewKey)));
     const mcTotal = $('menuCountTotal'); if(mcTotal) mcTotal.textContent = total;
     const mcArc = $('menuCountArchived'); if(mcArc) mcArc.textContent = archived;
-    document.querySelectorAll('[data-menu-view]').forEach(b=>b.classList.toggle('active', b.dataset.menuView===viewMode));
+    syncNavUI();
   }
   function setViewMode(key){
     if(key === 'todo' || key === 'gantt' || key === 'today' || key === 'completed' || key === 'overview'){ viewMode = key; applyViewMode(); return; }
@@ -1797,8 +1806,7 @@
     if(key === 'archived'){ openArchivedModal(); return; }
   }
   function applyViewMode(){
-    els.navBar.querySelectorAll('.nav-btn').forEach(btn=>{ btn.classList.toggle('primary', btn.dataset.viewKey===viewMode); });
-    document.querySelectorAll('[data-menu-view]').forEach(b=>b.classList.toggle('active', b.dataset.menuView===viewMode));
+    syncNavUI();
     els.mainGrid.dataset.view = viewMode;
     els.workspace.hidden = (viewMode !== 'gantt');
     els.todayBoard.hidden = (viewMode !== 'today');
@@ -3622,6 +3630,8 @@
     const tob = clone.querySelector('#todoBoard'); if(tob){ tob.removeAttribute('hidden'); tob.hidden = false; }
     const cc = clone.querySelector('#completedCalendar'); if(cc){ cc.setAttribute('hidden',''); cc.hidden = true; }
     const bm = clone.querySelector('#backupMenu'); if(bm){ bm.setAttribute('hidden',''); bm.hidden = true; }
+    const gcm = clone.querySelector('#ganttCalMenu'); if(gcm){ gcm.setAttribute('hidden',''); gcm.hidden = true; }
+    const gcl = clone.querySelector('#ganttCalLabel'); if(gcl) gcl.textContent = '项目甘特图';
     clone.querySelectorAll('.nav-btn.primary').forEach(btn => btn.classList.remove('primary'));
     const todoBtn = clone.querySelector('[data-view-key="todo"].nav-btn'); if(todoBtn) todoBtn.classList.add('primary');
     // 4) 移除全部脚本，避免后续正则误伤脚本文本
@@ -3816,7 +3826,31 @@
     $('sbPassword').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); sbConnect(); } });
     $('syncDisconnectBtn').addEventListener('click', disconnectSync);
 
-    // 视图切换按钮由 renderNav 在每次渲染时绑定事件，无需在此处重复绑定
+    // 主视图分段控制器 + 甘特图/已完成日历复合下拉
+    els.navBar.querySelectorAll('.nav-btn[data-view-key]').forEach(btn=>btn.addEventListener('click', ()=>setViewMode(btn.dataset.viewKey)));
+    const gcBtn = $('ganttCalBtn'), gcMenu = $('ganttCalMenu');
+    const closeGcMenu = ()=>{ if(gcMenu){ gcMenu.hidden = true; } if(gcBtn){ gcBtn.setAttribute('aria-expanded','false'); } };
+    if(gcBtn && gcMenu){
+      gcBtn.addEventListener('click', (e)=>{
+        e.stopPropagation();
+        closeBackupMenu();
+        if(gcMenu.hidden){
+          const r = gcBtn.getBoundingClientRect();
+          gcMenu.style.top = (r.bottom + 8) + 'px';
+          gcMenu.style.left = Math.max(12, Math.min(window.innerWidth - 160, r.left + r.width/2 - 74)) + 'px';
+          gcMenu.hidden = false;
+          gcBtn.setAttribute('aria-expanded','true');
+        } else {
+          closeGcMenu();
+        }
+      });
+      gcMenu.addEventListener('click', (e)=>{
+        const opt = e.target.closest('[data-combo-view]');
+        if(opt){ setViewMode(opt.dataset.comboView); closeGcMenu(); }
+      });
+      document.addEventListener('click', (e)=>{ if(!e.target.closest('#ganttCalBtn') && !e.target.closest('#ganttCalMenu')) closeGcMenu(); });
+    }
+    // 视图切换按钮由上方绑定，无需重复绑定
 
     els.rows.addEventListener('click', e=>{
       const locate=e.target.closest('[data-locate]'); if(locate){ locateProject(locate.dataset.locate); return; }
