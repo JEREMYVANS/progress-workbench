@@ -1408,8 +1408,9 @@
       const newerIsCloud = cu >= lu;
       const base = newerIsCloud ? cloud : local;
       const other = newerIsCloud ? local : cloud;
-      morning = unionTodo(base.morning, other.morning, it=>it && it.id);
-      afternoon = unionTodo(base.afternoon, other.afternoon, it=>it && it.id);
+      const baseIds = new Set([...(base.morning||[]), ...(base.afternoon||[])].map(it=>it && it.id).filter(Boolean));
+      morning = unionTodo(base.morning, (other.morning||[]).filter(it=>it && !baseIds.has(it.id)), it=>it && it.id);
+      afternoon = unionTodo(base.afternoon, (other.afternoon||[]).filter(it=>it && !baseIds.has(it.id)), it=>it && it.id);
       boardSaved = Math.max(lu, cu);
     } else if(cloudHasBoard){
       // 天数不一致且云端有当天有效板子：以云端当天板子为准（避免把"已跨天清空"的板子又拉回昨天任务）
